@@ -1,0 +1,43 @@
+{
+  "name": "distributed-task-scheduler",
+  "version": "1.0.0",
+  "description": "A production-ready distributed task scheduler with dead-letter queues, built from scratch with Node.js, TypeScript, and ioredis.",
+  "main": "dist/example.js",
+  "scripts": {
+    "dev": "ts-node src/example.ts",
+    "web": "ts-node src/server.ts",
+    "build": "tsc",
+    "start": "node dist/example.js",
+    "lint": "eslint src/ --ext .ts",
+    "lint:fix": "eslint src/ --ext .ts --fix",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "redis",
+    "queue",
+    "scheduler",
+    "dead-letter-queue",
+    "distributed",
+    "typescript",
+    "ioredis",
+    "background-jobs"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^5.2.1",
+    "ioredis": "^5.3.2",
+    "uuid": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^20.11.5",
+    "@types/uuid": "^9.0.7",
+    "@typescript-eslint/eslint-plugin": "^6.19.0",
+    "@typescript-eslint/parser": "^6.19.0",
+    "eslint": "^8.56.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.3.3"
+  }
+}

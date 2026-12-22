@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Task Scheduler Dashboard</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --primary: #3b82f6;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+    }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 2rem;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 2rem;
+      border-bottom: 1px solid #334155;
+      padding-bottom: 1rem;
+    }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1rem;
+      margin-bottom: 2rem;
+    }
+    .stat-card {
+      background: var(--card);
+      padding: 1.5rem;
+      border-radius: 0.5rem;
+      text-align: center;
+      box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+    }
+    .stat-value {
+      font-size: 2.5rem;
+      font-weight: bold;
+      margin-top: 0.5rem;
+    }
+    .controls {
+      display: flex;
+      gap: 1rem;
+      margin-bottom: 2rem;
+      flex-wrap: wrap;
+    }
+    button {
+      padding: 0.75rem 1.5rem;
+      border: none;
+      border-radius: 0.25rem;
+      font-weight: bold;
+      cursor: pointer;
+      color: white;
+      transition: opacity 0.2s;
+    }
+    button:hover { opacity: 0.9; }
+    .btn-success { background: var(--success); }
+    .btn-warning { background: var(--warning); }
+    .btn-danger { background: var(--danger); }
+    .btn-primary { background: var(--primary); }
+    .btn-outline { background: transparent; border: 1px solid #475569; }
+    
+    .dlq-section {
+      background: var(--card);
+      padding: 1.5rem;
+      border-radius: 0.5rem;
+    }
+    .dlq-item {
+      background: #0f172a;
+      padding: 1rem;
+      margin-bottom: 1rem;
+      border-radius: 0.25rem;
+      border-left: 4px solid var(--danger);
+      font-family: monospace;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <h1>Task Scheduler Dashboard</h1>
+    <button class="btn-outline" onclick="flushQueue()">🗑️ Clear Queue Data</button>
+  </div>
+
+  <div class="stats-grid">
+    <div class="stat-card">
+      <div>Active (Waiting)</div>
+      <div class="stat-value" id="stat-active">0</div>
+    </div>
+    <div class="stat-card">
+      <div>Processing</div>
+      <div class="stat-value" id="stat-processing">0</div>
+    </div>
+    <div class="stat-card">
+      <div>Delayed (ZSET)</div>
+      <div class="stat-value" id="stat-delayed">0</div>
+    </div>
+    <div class="stat-card" style="border: 2px solid var(--danger);">
+      <div>Dead-Letter Queue</div>
+      <div class="stat-value" id="stat-dlq" style="color: var(--danger)">0</div>
+    </div>
+  </div>
+
+  <h2>Actions</h2>
+  <div class="controls">
+    <button class="btn-success" onclick="enqueue('success')">Add Success Job</button>
+    <button class="btn-primary" onclick="enqueue('delayed')">Add Delayed Job (5s)</button>
+    <button class="btn-warning" onclick="enqueue('transient')">Add Transient-Fail (Retries)</button>
+    <button class="btn-danger" onclick="enqueue('permanent')">Add Permanent-Fail (DLQ)</button>
+  </div>
+
+  <div class="dlq-section">
+    <h2>Dead-Letter Queue Items</h2>
+    <div id="dlq-container">
+      <p style="color: #94a3b8;">No dead letters yet.</p>
+    </div>
+  </div>
+
+  <script>
+    // Poll stats every 500ms
+    setInterval(fetchStats, 500);
+    // Poll DLQ every 2000ms
+    setInterval(fetchDLQ, 2000);
+
+    async function fetchStats() {
+      try {
+        const res = await fetch('/api/stats');
+        const data = await res.json();
+        document.getElementById('stat-active').innerText = data.active;
+        document.getElementById('stat-processing').innerText = data.processing;
+        document.getElementById('stat-delayed').innerText = data.delayed;
+        document.getElementById('stat-dlq').innerText = data.dlq;
+      } catch (e) {
+        console.error("Failed to fetch stats", e);
+      }
+    }
+
+    async function fetchDLQ() {
+      try {
+        const res = await fetch('/api/dlq');
+        const data = await res.json();
+        
+        const container = document.getElementById('dlq-container');
+        if (data.length === 0) {
+          container.innerHTML = '<p style="color: #94a3b8;">No dead letters yet.</p>';
+          return;
+        }
+
+        container.innerHTML = data.map(entry => `
+          <div class="dlq-item">
+ID: ${entry.job.id}
+Name: ${entry.job.name}
+Attempts: ${entry.job.attempts}/${entry.job.maxRetries}
+Failed at: ${new Date(entry.failedAt).toLocaleString()}
+Error: <span style="color: #ef4444">${entry.finalError}</span>
+          </div>
+        `).join('');
+      } catch (e) {
+        console.error("Failed to fetch DLQ", e);
+      }
+    }
+
+    async function enqueue(type) {
+      await fetch('/api/enqueue', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type })
+      });
+      // Force immediate refresh
+      fetchStats();
+    }
+
+    async function flushQueue() {
+      if(confirm("Are you sure you want to clear all Redis queue keys?")) {
+        await fetch('/api/flush', { method: 'POST' });
+        fetchStats();
+        fetchDLQ();
+      }
+    }
+
+    // Initial load
+    fetchStats();
+    fetchDLQ();
+  </script>
+</body>
+</html>
